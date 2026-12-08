@@ -1,0 +1,75 @@
+/**
+ * 后端调用的唯一出口。组件里不要直接 fetch。
+ * 新增后端能力时，在这里加一个函数即可。
+ */
+
+import type {
+  AnimateResponse,
+  BridgeResponse,
+  FoldUnfoldResponse,
+  HealthResponse,
+  PngExportResponse,
+  Point,
+  Report,
+  SplitResponse,
+  SvgExportResponse,
+  SwingTarget,
+  TransformParams,
+  TransformResponse,
+} from '../types/project'
+
+const BASE = import.meta.env.VITE_API_BASE ?? ''
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, init)
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(`${res.status} ${res.statusText} ${text}`.trim())
+  }
+  return (await res.json()) as T
+}
+
+function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export const api = {
+  health: () => request<HealthResponse>('/api/health'),
+
+  // ---- 变换 ----
+  transformPhoto: (imageDataUrl: string, params: TransformParams) =>
+    post<TransformResponse>('/api/transform/photo', { imageDataUrl, params }),
+  transformText: (prompt: string, params: TransformParams) =>
+    post<TransformResponse>('/api/transform/text', { prompt, params }),
+  transformGlyph: (text: string, font: string, params: TransformParams) =>
+    post<TransformResponse>('/api/transform/glyph', { text, font, params }),
+
+  // ---- 工作台 ----
+  unfold: (sectorMaskDataUrl: string, n: number, size: number) =>
+    post<FoldUnfoldResponse>('/api/fold/unfold', { sectorMaskDataUrl, n, size }),
+  analyze: (maskDataUrl: string, minWidthPx: number) =>
+    post<Report>('/api/manufact/analyze', { maskDataUrl, minWidthPx }),
+  bridge: (maskDataUrl: string, minWidthPx: number) =>
+    post<BridgeResponse>('/api/manufact/bridge', { maskDataUrl, minWidthPx }),
+
+  // ---- 展示 ----
+  splitLayers: (maskDataUrl: string, nLayers: number) =>
+    post<SplitResponse>('/api/layers/split', { maskDataUrl, nLayers }),
+  animateFrames: (args: {
+    maskDataUrl: string
+    pins: Point[]
+    targets: SwingTarget[]
+    nFrames: number
+    fps: number
+  }) => post<AnimateResponse>('/api/animate/frames', args),
+
+  // ---- 导出 ----
+  exportSvg: (maskDataUrl: string, pxPerMm: number, paperColor: string) =>
+    post<SvgExportResponse>('/api/export/svg', { maskDataUrl, pxPerMm, paperColor }),
+  exportPng: (maskDataUrl: string, paperColor: string, scale: number) =>
+    post<PngExportResponse>('/api/export/png', { maskDataUrl, paperColor, scale }),
+}

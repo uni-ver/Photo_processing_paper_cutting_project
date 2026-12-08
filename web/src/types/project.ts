@@ -1,0 +1,184 @@
+/**
+ * 数据契约。与 backend/app/schemas.py 一一对应，改动时两边必须同步。
+ *
+ * 掩码约定：PNG data URL，255 = 纸，0 = 镂空。
+ */
+
+export const CANVAS_SIZE = 1024
+export const DEFAULT_PAPER_COLOR = '#c8102e'
+
+export type SourceKind = 'photo' | 'text' | 'glyph'
+
+export interface Layer {
+  layerId: string
+  name: string
+  zDepth: number
+  paperColor: string
+  lightIntensity: number
+  maskDataUrl: string
+  visible: boolean
+}
+
+export interface TransformParams {
+  mode: 'silhouette' | 'lineart'
+  detail: number
+  lineWidth: number
+  hollowRatio: number
+  nLayers: number
+}
+
+export interface Region {
+  x: number
+  y: number
+  w: number
+  h: number
+  area: number
+}
+
+export interface Bridge {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  width: number
+}
+
+/** 可制造性报告 */
+export interface Report {
+  nComponents: number
+  islands: Region[]
+  bridges: Bridge[]
+  minWidthPx: number
+  riskMapDataUrl: string | null
+  score: number
+  stubbed?: boolean
+  note?: string
+}
+
+export interface Point {
+  x: number
+  y: number
+}
+
+export interface SwingTarget {
+  point: Point
+  amplitude: number
+  phase: number
+}
+
+export interface AnimationSpec {
+  pins: Point[]
+  targets: SwingTarget[]
+  nFrames: number
+  fps: number
+}
+
+/** 操作日志条目（撤销/重做与"待实现"提示都基于它） */
+export interface OpEntry {
+  id: string
+  tool: string
+  label: string
+  params: Record<string, unknown>
+  at: number
+  stubbed: boolean
+}
+
+export interface Project {
+  version: 1
+  meta: {
+    id: string
+    name: string
+    createdAt: number
+    source: { kind: SourceKind; value: string }
+  }
+  canvas: { width: number; height: number; pxPerMm: number }
+  fold: { enabled: boolean; n: number }
+  layers: Layer[]
+  activeLayerId: string | null
+  report: Report | null
+  animation: AnimationSpec
+  ops: OpEntry[]
+}
+
+export function createEmptyProject(): Project {
+  return {
+    version: 1,
+    meta: {
+      id: `p_${Date.now().toString(36)}`,
+      name: '未命名剪纸',
+      createdAt: Date.now(),
+      source: { kind: 'photo', value: '' },
+    },
+    canvas: { width: CANVAS_SIZE, height: CANVAS_SIZE, pxPerMm: 4 },
+    fold: { enabled: false, n: 8 },
+    layers: [],
+    activeLayerId: null,
+    report: null,
+    animation: { pins: [], targets: [], nFrames: 6, fps: 6 },
+    ops: [],
+  }
+}
+
+export function defaultTransformParams(): TransformParams {
+  return { mode: 'silhouette', detail: 0.5, lineWidth: 1, hollowRatio: 0.3, nLayers: 1 }
+}
+
+// ---------- 后端响应 ----------
+
+export interface StageInfo {
+  name: string
+  owner: string
+  description: string
+  implemented: boolean
+}
+
+export interface HealthResponse {
+  status: string
+  stages: StageInfo[]
+  implemented: number
+  total: number
+}
+
+export interface TransformResponse {
+  layers: Layer[]
+  stubbed: boolean
+  note: string
+}
+
+export interface FoldUnfoldResponse {
+  maskDataUrl: string
+  stubbed: boolean
+  note: string
+}
+
+export interface BridgeResponse {
+  maskDataUrl: string
+  report: Report
+}
+
+export interface SplitResponse {
+  layers: Layer[]
+  stubbed: boolean
+  note: string
+}
+
+export interface AnimateResponse {
+  frames: string[]
+  fps: number
+  stubbed: boolean
+  note: string
+}
+
+export interface SvgExportResponse {
+  svg: string
+  filename: string
+  stubbed: boolean
+  note: string
+}
+
+export interface PngExportResponse {
+  dataUrl: string
+  filename: string
+  stubbed: boolean
+  note: string
+}
