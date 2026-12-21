@@ -56,6 +56,13 @@ function normalizeParams(raw: unknown): TransformParams {
           x: finiteNumber(g.x, 0),
           y: finiteNumber(g.y, 0),
           kind: g.kind as PhotoGuide['kind'],
+          ...(typeof g.radius === 'number' && g.radius > 0 && g.radius <= .1 ? {
+            radius: g.radius,
+            path: Array.isArray(g.path) ? g.path.slice(0, 512).filter(
+              (p): p is [number, number] => Array.isArray(p) && p.length === 2 &&
+                p.every(v => Number.isFinite(v) && v >= 0 && v <= 1),
+            ) : [],
+          } : {}),
         }))
     : base.guides
   const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -88,6 +95,7 @@ function normalizeParams(raw: unknown): TransformParams {
     extraction: pick(raw.extraction, ['auto', 'center', 'whole'] as const, base.extraction),
     ornament: finiteNumber(raw.ornament, base.ornament),
     mirror: pick(raw.mirror, ['none', 'left', 'right'] as const, base.mirror),
+    simplifyArchitecture: typeof raw.simplifyArchitecture === 'boolean' ? raw.simplifyArchitecture : base.simplifyArchitecture,
     joinNearby: typeof raw.joinNearby === 'boolean' ? raw.joinNearby : base.joinNearby,
     photoFrame: pick(raw.photoFrame, ['none', 'circle', 'double'] as const, base.photoFrame),
     crescents: typeof raw.crescents === 'boolean' ? raw.crescents : base.crescents,

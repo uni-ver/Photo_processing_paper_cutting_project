@@ -44,8 +44,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
-function post<T>(path: string, body: unknown): Promise<T> {
+function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>(path, {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -56,13 +57,15 @@ export const api = {
   health: () => request<HealthResponse>('/api/health'),
 
   // ---- 变换 ----
-  transformPhoto: (imageDataUrl: string, params: TransformParams) =>
-    post<TransformResponse>('/api/transform/photo', { imageDataUrl, params }),
+  previewSubject: (imageDataUrl: string, params: Pick<TransformParams, "mode" | "extraction" | "guides">, signal: AbortSignal) =>
+    post<{ overlay: string, empty: boolean }>('/api/transform/photo/subject', { imageDataUrl, params }, signal),
+  transformPhoto: (imageDataUrl: string, params: TransformParams, signal?: AbortSignal) =>
+    post<TransformResponse>('/api/transform/photo', { imageDataUrl, params }, signal),
   transformText: (prompt: string, params: TransformParams) =>
     post<TransformResponse>('/api/transform/text', { prompt, params }),
   listGlyphFonts: () => request<GlyphFontOption[]>('/api/transform/fonts'),
-  transformGlyph: (text: string, font: string, params: TransformParams) =>
-    post<TransformResponse>('/api/transform/glyph', { text, font, params }),
+  transformGlyph: (text: string, font: string, params: TransformParams, signal?: AbortSignal) =>
+    post<TransformResponse>('/api/transform/glyph', { text, font, params }, signal),
 
   // ---- 工作台 ----
   unfold: (sectorMaskDataUrl: string, n: number, size: number) =>

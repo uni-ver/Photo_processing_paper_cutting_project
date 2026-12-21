@@ -1,7 +1,7 @@
 'use strict';
 // Plain script so the same renderer also works with a double-clicked file:// gallery.
 window.paperGlyph = (() => {
-const options={letter:['福','囍','寿','喜','春'],sun:['梅花','彩蝶','福','喜'],cut:['素面','双叶','月牙','菱花'],flower:['梅花','彩蝶','寿桃','鹊与牡丹'],edge:['双环','花瓣','回纹']};
+const options={letter:['福','囍','寿','喜','春'],sun:['梅花','彩蝶','福','喜'],cut:['素面','双叶','月牙','菱花','缠枝'],flower:['梅花','彩蝶','寿桃','鹊与牡丹'],edge:['双环','花瓣','回纹']};
 const sets=[
  [['梅开纳福',1,0,1],['福蝶迎春',2,1,2],['福寿双全',3,2,0]],
  [['蝶舞双喜',1,1,1],['花好月圆',3,0,0],['桃喜连枝',2,2,2]],
@@ -41,7 +41,9 @@ function spring(bar,box){
  path('M13 -235 Q-21 -29 -226 64 M49 -61 Q105 21 225 62',37);
  box(-127,24,127,219,30);
  if(!state.inlay){bar(-127,122,127,122,29);return}
- local(0,122,0,()=>{
+ local(0,122,0,sunWindow)
+}
+function sunWindow(){
   if(state.sun===0){
    mirror(()=>{path('M-122 0 Q-74 -50 -38 0 Q-82 43 -122 0');carve(()=>leaf(-100,0,Math.PI/2,1.44))});
    local(0,0,0,blossom,1.48,1.48)
@@ -52,7 +54,6 @@ function spring(bar,box){
    // Use the same hand-drawn skeletons for nested characters, without their decorations.
    local(0,0,0,()=>glyph(state.sun===2?0:3,false),.42,.34)
   }
- })
 }
 function seal(bar,box,letter){
  if(letter===0){
@@ -65,10 +66,95 @@ function seal(bar,box,letter){
   ring(0,0,246,16);
   path('M0 -240 V-154 M-113 -189 H113 M-166 -147 H166 M-192 -96 H163 V-44 H-160 V10 H200 M-222 -29 V50 H-40 V103 H-178 V155 H-40 V218 M35 55 H202 M128 13 V183 H60 M39 110 L65 135',24);
   path('M-59 198 Q-133 169 -159 146 M-200 -98 Q-232 -12 -218 44',20);
+  if(state.cut===4)carve(()=>{
+   local(0,-96,0,()=>vine(266,24));
+   local(0,10,0,()=>vine(280,24))
+  });
  }
 }
 
+// Negative-space motifs use a local baseline. Short spans get a bud, long
+// spans grow a stem with leaves of different lengths and a five-petal bloom.
+function vine(span,width){
+ local(0,0,0,()=>{
+  if(span<95){
+   path('M-32 5 Q-21 -11 6 -3 Q-9 7 -32 5 M-2 4 Q9 -5 28 0 Q15 10 -2 4');
+   return
+  }
+  const half=span/2;
+  function sprig(){
+   path('M0 0 C17 -7 31 8 51 1 Q64 -4 74 -3',3);
+   path('M12 -2 Q22 -13 42 -9 Q29 -2 12 -2 M26 3 Q46 1 57 10 Q37 11 26 3 M52 1 Q67 -11 86 -6 Q69 -1 52 1');
+  }
+  if(span<145){local(-half*.9,0,0,sprig,span/96,1);return}
+  mirror(()=>local(7,0,0,sprig,(half-7)/88,1));
+  repeat(5,()=>local(0,-5,0,()=>path('M0 5 C-11 -4 0 -11 4 -4 Q6 0 0 5')));
+ },span<95?span/70:1,width/36)
+}
+
+// Rounded modern forms. Keep the existing 福 and use familiar 士、寸、日
+// structures in the other letters. zhuan remains the saved-session key.
+function roundGlyph(letter){
+ function accent(x,y,angle,length,width=32){
+  if(!state.cut)return;
+  carve(()=>local(x,y,angle,()=>{
+   if(state.cut===4)return vine(length,width);
+   local(0,0,0,()=>{
+    if(state.cut===1)path('M-50 5 Q-35 -12 5 -3 Q-21 9 -50 5 M-4 4 Q18 -6 47 -4 Q31 11 -4 4');
+    if(state.cut===2)path('M-50 6 Q-7 -17 50 3 Q4 -1 -50 6');
+    if(state.cut===3)path('M-49 2 Q-23 1 0 -8 Q22 1 49 -2 Q19 1 0 8 Q-20 0 -49 2');
+   },length/100,width/34)
+  }))
+ }
+ function joy(){
+  path('M0 -225 V-134 M-174 -195 Q0 -186 174 -195 M-134 -134 H134',30);
+  path('M0 -79 C-105 -79 -132 -80 -132 -45 C-132 -10 -105 -11 0 -11 C105 -11 132 -10 132 -45 C132 -80 105 -79 0 -79 Z',29);
+  mirror(()=>path('M-98 -9 Q-93 27 -66 53',30));
+  path('M-203 52 Q0 58 203 52',32);
+  path('M0 115 C-115 115 -153 109 -153 165 C-153 219 -115 218 0 218 C115 218 153 219 153 165 C153 109 115 115 0 115 Z',34);
+  mirror(()=>{accent(94,-192,-.025,135,29);accent(131,54,-.02,117)});
+  accent(0,-79,0,154,27);accent(0,218,0,200)
+ }
+ if(letter===3)return joy();
+ if(letter===1){
+  mirror(()=>local(118,0,0,joy,.53,.97));
+  line(-22,51,22,51,31);
+  return
+ }
+ if(letter===0){
+  path('M-203 -199 Q-151 -193 -106 -201 M-225 -118 H-77 M-151 -118 V212 M-210 -53 Q-204 93 -228 160 M-92 -53 Q-93 81 -69 153',33);
+  path('M-19 -203 Q88 -196 187 -203 M84 -133 C-38 -133 -40 -33 84 -33 C209 -33 207 -133 84 -133 Z',34);
+  path('M84 32 C-12 32 -32 49 -32 126 C-32 205 -3 220 84 220 C174 220 200 205 200 126 C200 49 178 32 84 32 Z M84 32 V220 M-32 126 H200',34);
+  accent(-151,61,Math.PI/2,209);accent(84,-199,0,150);
+  accent(84,126,0,154);accent(-151,-118,0,94);
+  return
+ }
+ if(letter===2){
+  path('M-164 -183 Q0 -174 164 -183 M-137 -111 H137 M-202 -38 Q0 -31 202 -38',34);
+  path('M9 -227 C8 -53 -38 81 -207 160',39);
+  path('M-76 56 Q58 60 205 54 M114 -35 V156 Q114 231 34 204 M-44 119 Q-31 145 -7 156',35);
+  mirror(()=>accent(91,-180,-.025,122));
+  accent(-91,-35,.02,170);accent(109,57,-.02,158);
+  accent(114,119,Math.PI/2,88);
+  if(state.cut)carve(()=>path('M-178 146 Q-123 100 -75 62 Q-105 112 -178 146'));
+  return
+ }
+ // Keep the sun centred below two sweeping, balanced strokes.
+ path('M-154 -187 Q0 -177 154 -187 M-127 -117 H127 M-205 -50 Q0 -45 205 -50',33);
+ path('M8 -225 C3 -80 -62 10 -218 68 M58 -48 Q102 27 218 68',36);
+ path('M0 31 C-118 31 -126 36 -126 124 C-126 212 -118 217 0 217 C118 217 126 212 126 124 C126 36 118 31 0 31 Z',33);
+ if(state.inlay)local(0,124,0,sunWindow,1,.93);
+ else line(-126,124,126,124,30);
+ mirror(()=>{accent(87,-184,-.025,114);accent(129,-49,-.02,124)});
+ accent(0,217,0,154);
+ if(state.cut)carve(()=>mirror(()=>path('M86 -12 Q129 23 193 58 Q129 39 86 -12')));
+}
+
 function glyph(letter=state.letter,decorate=state.inlay){
+ if(state.zhuan && letter===state.letter){
+  roundGlyph(letter);
+  return
+ }
  const bars=[];
  function bar(x,y,X,Y,w=40){line(x,y,X,Y,w);bars.push([x,y,X,Y,w])}
  function box(x,y,X,Y,w){bar(x,y,X,y,w);bar(x,Y,X,Y,w);bar(x,y,x,Y,w);bar(X,y,X,Y,w)}
@@ -102,6 +188,7 @@ function glyph(letter=state.letter,decorate=state.inlay){
   const len=Math.hypot(X-x,Y-y),n=Math.floor((len-w*.65)/49);
   if(n<1)continue;
   local((x+X)/2,(y+Y)/2,Math.atan2(Y-y,X-x),()=>{
+   if(state.cut===4)return vine(len-w*.85,w);
    const step=(len-w*.65)/n;
    for(let i=0;i<n;i++)local((i-(n-1)/2)*step,0,0,()=>{
     if(state.cut===1){mirror(()=>leaf(2,0,1.23,.52));disk(0,6,2.8)}
@@ -306,11 +393,14 @@ function draw(next){
  state=next;
  const {letter,link}=state;
  c.clearRect(0,0,N,N);c.fillStyle=c.strokeStyle=red;c.lineJoin=c.lineCap='round';
- c.save();c.translate(N/2,N/2);c.scale(2,2);wreath();glyph();if(state.inlay&&letter<3&&!(state.seal&&letter!==1))inlay();c.restore();
+ c.save();c.translate(N/2,N/2);c.scale(2,2);wreath();glyph();if(!state.zhuan&&state.inlay&&letter<3&&!(state.seal&&letter!==1))inlay();c.restore();
  if(link&&symmetric()){
   // Anchor the two upper shoulders independently, before shortest-path repair.
   c.save();c.translate(N/2,N/2);c.scale(2,2);
-  mirror(()=>path(state.letter===1?'M118 -218 Q112 -247 126 -272':'M126 -192 Q112 -240 126 -272',8));
+  const shoulder=state.zhuan
+   ? (letter===1?'M118 -211 Q115 -248 126 -272':'M130 -192 Q111 -242 126 -272')
+   : (letter===1?'M118 -218 Q112 -247 126 -272':'M126 -192 Q112 -240 126 -272');
+  mirror(()=>path(shoulder,8));
   c.restore()
  }
  if(symmetric())reflectLeft();
