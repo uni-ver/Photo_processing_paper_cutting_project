@@ -7,8 +7,8 @@ from ..core.mask import encode_mask
 from ..core.stage import Stage
 from ..schemas import LayerModel, TransformResponse
 from .glyph_art import (
-    FONT_PRESET_MAP,
     compose_artistic_glyph,
+    get_font_label,
     resolve_font_path,
 )
 
@@ -46,7 +46,8 @@ class GlyphTransformStage(Stage):
         if not text or len(text) > 8 or any(c.isspace() for c in text):
             raise HTTPException(422, "请输入 1–8 个非空白字符")
         font_id = req.font or "default"
-        if font_id not in FONT_PRESET_MAP:
+        font_label = get_font_label(font_id)
+        if font_label is None:
             raise HTTPException(422, f"不支持的字体预设：{font_id}")
 
         font_path, used_fallback = resolve_font_path(text, font_id)
@@ -69,7 +70,6 @@ class GlyphTransformStage(Stage):
             connect=p.glyphConnect,
         )
 
-        font_label = FONT_PRESET_MAP[font_id].label
         parts = [
             f"{font_label}（缺字回退）" if used_fallback else font_label,
             _POLARITY_LABEL.get(p.glyphPolarity, p.glyphPolarity),

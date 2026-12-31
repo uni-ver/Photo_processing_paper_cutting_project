@@ -15,6 +15,8 @@ export interface GlyphFontOption {
   id: string
   label: string
   hint: string
+  bundled?: boolean
+  custom?: boolean
 }
 
 export type GlyphFrame = 'none' | 'square' | 'circle' | 'diamond' | 'petal' | 'scallop'

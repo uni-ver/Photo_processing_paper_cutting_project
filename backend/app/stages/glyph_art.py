@@ -14,17 +14,23 @@ Pure OpenCV + NumPy + Pillow algorithms covering:
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
+import io
+import json
 import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
 from fontTools.ttLib import TTFont, TTLibError
 from PIL import Image, ImageDraw, ImageFont
 
-from ..config import ROOT_DIR
 from ..core.connectivity import components
 
 
@@ -34,26 +40,23 @@ class FontPreset:
     label: str
     hint: str
     candidates: tuple[str, ...]
+    bundled: bool = False
 
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+BUNDLED_FONTS_DIR = BACKEND_DIR / "assets" / "fonts"
+CUSTOM_FONTS_DIR = BACKEND_DIR / ".cache" / "custom_fonts"
+ALLOWED_CUSTOM_FONT_SUFFIXES = frozenset({".ttf", ".otf", ".ttc"})
+MAX_CUSTOM_FONT_BYTES = 25 * 1024 * 1024  # 25 MB
 
 FONT_PRESETS: tuple[FontPreset, ...] = (
     FontPreset(
-        id="default",
-        label="思源黑体",
-        hint="现代醒目（默认）",
-        candidates=(
-            str(ROOT_DIR / "assets/fonts/NotoSansSC.ttf"),
-            "C:/Windows/Fonts/NotoSansSC-VF.ttf",
-            "/System/Library/Fonts/PingFang.ttc",
-            "C:/Windows/Fonts/msyh.ttc",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        ),
-    ),
-    FontPreset(
         id="kaiti",
-        label="楷体",
-        hint="端庄手写",
+        label="楷体（文楷）",
+        hint="内置开源 · 端庄手写",
+        bundled=True,
         candidates=(
+            str(BUNDLED_FONTS_DIR / "WenKai-Medium-subset.ttf"),
             "C:/Windows/Fonts/STKAITI.TTF",
             "C:/Windows/Fonts/simkai.ttf",
             "/System/Library/Fonts/Supplemental/Kaiti.ttc",
@@ -62,19 +65,55 @@ FONT_PRESETS: tuple[FontPreset, ...] = (
         ),
     ),
     FontPreset(
-        id="xingkai",
-        label="华文行楷",
-        hint="飘逸书法",
+        id="maobi",
+        label="毛笔楷书",
+        hint="内置开源 · 马善政书法",
+        bundled=True,
         candidates=(
-            "C:/Windows/Fonts/STXINGKA.TTF",
-            "C:/Windows/Fonts/STKAITI.TTF",
-            "C:/Windows/Fonts/simkai.ttf",
+            str(BUNDLED_FONTS_DIR / "MaShanZheng-Regular-subset.ttf"),
+        ),
+    ),
+    FontPreset(
+        id="xingkai",
+        label="行书书法",
+        hint="内置开源 · 志莽行书",
+        bundled=True,
+        candidates=(
+            str(BUNDLED_FONTS_DIR / "ZhiMangXing-Regular-subset.ttf"),
+        ),
+    ),
+    FontPreset(
+        id="songti",
+        label="典雅宋体",
+        hint="内置开源 · 小薇刻本",
+        bundled=True,
+        candidates=(
+            str(BUNDLED_FONTS_DIR / "ZCOOLXiaoWei-Regular-subset.ttf"),
+            "C:/Windows/Fonts/NotoSerifSC-VF.ttf",
+            "C:/Windows/Fonts/STSONG.TTF",
+            "C:/Windows/Fonts/simsun.ttc",
+            "/System/Library/Fonts/Supplemental/Songti.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+        ),
+    ),
+    FontPreset(
+        id="default",
+        label="思源黑体",
+        hint="内置开源 · 全字库兜底",
+        bundled=True,
+        candidates=(
+            str(BUNDLED_FONTS_DIR / "NotoSansSC.ttf"),
+            "C:/Windows/Fonts/NotoSansSC-VF.ttf",
+            "/System/Library/Fonts/PingFang.ttc",
+            "C:/Windows/Fonts/msyh.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         ),
     ),
     FontPreset(
         id="lishu",
         label="隶书",
-        hint="古朴汉风",
+        hint="系统字体 · 古朴汉风",
+        bundled=False,
         candidates=(
             "C:/Windows/Fonts/SIMLI.TTF",
             "C:/Windows/Fonts/STLITI.TTF",
@@ -82,32 +121,23 @@ FONT_PRESETS: tuple[FontPreset, ...] = (
         ),
     ),
     FontPreset(
-        id="songti",
-        label="宋体",
-        hint="典雅刻本",
-        candidates=(
-            "C:/Windows/Fonts/NotoSerifSC-VF.ttf",
-            "C:/Windows/Fonts/STSONG.TTF",
-            "C:/Windows/Fonts/simsun.ttc",
-            "/System/Library/Fonts/Supplemental/Songti.ttc",
-        ),
-    ),
-    FontPreset(
         id="fangsong",
         label="仿宋",
-        hint="纤秀隽永",
+        hint="系统字体 · 纤秀隽永",
+        bundled=False,
         candidates=(
             "C:/Windows/Fonts/STFANGSO.TTF",
             "C:/Windows/Fonts/simfang.ttf",
+            "/System/Library/Fonts/Supplemental/STFangsong.ttf",
         ),
     ),
     FontPreset(
         id="xinwei",
         label="华文新魏",
-        hint="雄浑碑刻",
+        hint="系统字体 · 雄浑碑刻",
+        bundled=False,
         candidates=(
             "C:/Windows/Fonts/STXINWEI.TTF",
-            "C:/Windows/Fonts/SIMLI.TTF",
         ),
     ),
 )
@@ -127,23 +157,236 @@ def _font_cmap(path: str) -> frozenset[int] | None:
         return None
 
 
-def list_available_fonts() -> list[dict[str, str]]:
-    """Return font presets whose primary or fallback font file exists locally."""
-    available: list[dict[str, str]] = []
-    env_font = os.environ.get("PAPERCUT_FONT", "").strip()
-    for preset in FONT_PRESETS:
-        if preset.id == "default" and env_font and Path(env_font).is_file():
-            available.append({"id": preset.id, "label": preset.label, "hint": preset.hint})
+# ---------------------------------------------------------------------------
+# User-uploaded custom font storage (.ttf / .otf / .ttc)
+# ---------------------------------------------------------------------------
+
+def _custom_index_path() -> Path:
+    return CUSTOM_FONTS_DIR / "index.json"
+
+
+def _load_custom_index() -> list[dict[str, Any]]:
+    idx_path = _custom_index_path()
+    if not idx_path.is_file():
+        return []
+    try:
+        raw = json.loads(idx_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, list):
+            return []
+    except (OSError, ValueError):
+        return []
+    valid: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
             continue
-        # For non-default styles, require the preset's own primary font to exist
-        # so the dropdown doesn't list duplicates that silently map to the same font.
-        primary_exists = (
-            any(Path(p).is_file() for p in preset.candidates)
-            if preset.id == "default"
-            else Path(preset.candidates[0]).is_file()
+        fid = item.get("id")
+        rel = item.get("file")
+        if not isinstance(fid, str) or not isinstance(rel, str):
+            continue
+        font_path = CUSTOM_FONTS_DIR / rel
+        if font_path.is_file():
+            valid.append(item)
+    return valid
+
+
+def _save_custom_index(items: list[dict[str, Any]]) -> None:
+    CUSTOM_FONTS_DIR.mkdir(parents=True, exist_ok=True)
+    _custom_index_path().write_text(
+        json.dumps(items, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def _extract_font_display_name(tt: TTFont, fallback_stem: str) -> str:
+    """Extract a readable family/full name (preferring Simplified Chinese) from OpenType name table."""
+    name_table = tt.get("name")
+    if name_table is not None:
+        # Prefer Simplified Chinese (0x0804) Windows Unicode records, then English (0x0409)
+        for target_lang in (0x0804, 0x0404, 0x0409):
+            for name_id in (4, 1):
+                rec = name_table.getName(name_id, 3, 1, target_lang)
+                if rec is not None:
+                    text = rec.toUnicode().strip()
+                    if text:
+                        return text[:40]
+        for name_id in (4, 1):
+            try:
+                text = (name_table.getBestFullName() if name_id == 4 else name_table.getBestFamilyName()) or ""
+                text = text.strip()
+                if text:
+                    return text[:40]
+            except Exception:
+                pass
+    clean = re.sub(r"\s+", " ", fallback_stem).strip()
+    return (clean or "自定义字体")[:40]
+
+
+def save_custom_font(filename: str, data_base64: str, label: str | None = None) -> dict[str, Any]:
+    """Validate and store a user-uploaded .ttf / .otf / .ttc font file."""
+    clean_name = Path(filename or "").name
+    suffix = Path(clean_name).suffix.lower()
+    if suffix not in ALLOWED_CUSTOM_FONT_SUFFIXES:
+        raise ValueError("仅支持上传 .ttf、.otf 或 .ttc 格式字体文件")
+
+    payload = (data_base64 or "").strip()
+    if "," in payload and payload.lower().startswith("data:"):
+        payload = payload.split(",", 1)[1]
+    if not payload:
+        raise ValueError("字体文件内容为空")
+
+    # Quick upper-bound check before base64 decoding to prevent excessive memory allocation
+    if len(payload) > int(MAX_CUSTOM_FONT_BYTES * 1.4) + 128:
+        raise ValueError("字体文件过大，请上传不超过 25 MB 的字体文件")
+
+    try:
+        raw_bytes = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("字体文件 Base64 编码无效") from exc
+
+    if len(raw_bytes) < 64:
+        raise ValueError("字体文件内容过小，不是有效的字体文件")
+    if len(raw_bytes) > MAX_CUSTOM_FONT_BYTES:
+        raise ValueError("字体文件过大，请上传不超过 25 MB 的字体文件")
+
+    # Validate font structure and cmap using fontTools
+    try:
+        with TTFont(io.BytesIO(raw_bytes), fontNumber=0) as tt:
+            cmap = tt.getBestCmap() or {}
+            if not cmap:
+                raise ValueError("字体文件缺少字符映射表（cmap），无法用于汉字渲染")
+            cjk_count = sum(1 for cp in cmap if 0x4E00 <= cp <= 0x9FFF)
+            glyph_count = len(cmap)
+            auto_label = _extract_font_display_name(tt, Path(clean_name).stem)
+    except ValueError:
+        raise
+    except (OSError, TTLibError, AssertionError, KeyError, IndexError) as exc:
+        raise ValueError("无法解析字体文件，请确认上传的是有效的 TTF/OTF 字体") from exc
+
+    digest = hashlib.sha256(raw_bytes).hexdigest()[:12]
+    font_id = f"custom_{digest}"
+    stored_filename = f"{font_id}{suffix}"
+    CUSTOM_FONTS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = CUSTOM_FONTS_DIR / stored_filename
+    dest.write_bytes(raw_bytes)
+
+    # Verify Pillow can load and measure a glyph from the saved font file
+    try:
+        probe = ImageFont.truetype(str(dest), 64)
+        sample_cp = next((cp for cp in (ord("福"), ord("A"), ord("0")) if cp in cmap), next(iter(cmap)))
+        probe.getbbox(chr(sample_cp))
+    except Exception as exc:
+        dest.unlink(missing_ok=True)
+        raise ValueError("字体文件无法被渲染引擎加载，请尝试其他 TTF/OTF 字体") from exc
+
+    final_label = (label or "").strip()[:40] or auto_label
+    hint = f"自定义字体 · 含 {cjk_count} 个常用汉字" if cjk_count > 0 else f"自定义字体 · 共 {glyph_count} 字符"
+
+    items = [item for item in _load_custom_index() if item.get("id") != font_id]
+    entry = {
+        "id": font_id,
+        "label": final_label,
+        "hint": hint,
+        "file": stored_filename,
+        "glyphCount": glyph_count,
+        "cjkCount": cjk_count,
+    }
+    items.append(entry)
+    _save_custom_index(items)
+    _font_cmap.cache_clear()
+
+    return {
+        "id": font_id,
+        "label": final_label,
+        "hint": hint,
+        "bundled": False,
+        "custom": True,
+    }
+
+
+def delete_custom_font(font_id: str) -> bool:
+    """Remove a user-uploaded custom font by ID."""
+    if not font_id.startswith("custom_"):
+        return False
+    items = _load_custom_index()
+    kept: list[dict[str, Any]] = []
+    removed = False
+    for item in items:
+        if item.get("id") == font_id:
+            removed = True
+            rel = item.get("file")
+            if isinstance(rel, str):
+                (CUSTOM_FONTS_DIR / rel).unlink(missing_ok=True)
+        else:
+            kept.append(item)
+    if removed:
+        _save_custom_index(kept)
+        _font_cmap.cache_clear()
+    return removed
+
+
+def get_custom_font(font_id: str) -> dict[str, Any] | None:
+    if not font_id.startswith("custom_"):
+        return None
+    for item in _load_custom_index():
+        if item.get("id") == font_id:
+            font_path = CUSTOM_FONTS_DIR / str(item["file"])
+            if font_path.is_file():
+                return {**item, "path": str(font_path)}
+    return None
+
+
+def get_font_label(font_id: str) -> str | None:
+    preset = FONT_PRESET_MAP.get(font_id)
+    if preset is not None:
+        return preset.label
+    custom = get_custom_font(font_id)
+    if custom is not None:
+        return str(custom.get("label") or font_id)
+    return None
+
+
+def list_available_fonts() -> list[dict[str, Any]]:
+    """Return available built-in (bundled OFL + local system) and custom uploaded fonts."""
+    available: list[dict[str, Any]] = []
+    seen_files: set[str] = set()
+    env_font = os.environ.get("PAPERCUT_FONT", "").strip()
+
+    for preset in FONT_PRESETS:
+        matched_path: Path | None = None
+        if preset.id == "default" and env_font and Path(env_font).is_file():
+            matched_path = Path(env_font).resolve()
+        else:
+            for cand in preset.candidates:
+                p = Path(cand)
+                if p.is_file():
+                    matched_path = p.resolve()
+                    break
+        if matched_path is None:
+            continue
+        key = str(matched_path).lower()
+        if key in seen_files:
+            continue
+        seen_files.add(key)
+        available.append(
+            {
+                "id": preset.id,
+                "label": preset.label,
+                "hint": preset.hint,
+                "bundled": preset.bundled,
+                "custom": False,
+            }
         )
-        if primary_exists:
-            available.append({"id": preset.id, "label": preset.label, "hint": preset.hint})
+
+    for item in _load_custom_index():
+        available.append(
+            {
+                "id": str(item["id"]),
+                "label": str(item["label"]),
+                "hint": str(item.get("hint") or "自定义字体"),
+                "bundled": False,
+                "custom": True,
+            }
+        )
     return available
 
 
@@ -152,14 +395,24 @@ def resolve_font_path(text: str, font_id: str) -> tuple[str | None, bool]:
 
     Returns ``(path, used_fallback)``.
     """
-    preset = FONT_PRESET_MAP.get(font_id)
-    if preset is None:
-        return None, False
-
     env_font = os.environ.get("PAPERCUT_FONT", "").strip()
-    primary_candidates: list[str] = list(preset.candidates)
-    if env_font and font_id == "default":
-        primary_candidates.insert(0, env_font)
+    primary_candidates: list[str] = []
+    primary_direct_count = 1
+
+    preset = FONT_PRESET_MAP.get(font_id)
+    if preset is not None:
+        primary_candidates = list(preset.candidates)
+        if env_font and font_id == "default":
+            primary_candidates.insert(0, env_font)
+        # All candidates inside the same style preset count as in-style if default,
+        # while for bundled calligraphy styles falling off candidate[0] signals a fallback.
+        primary_direct_count = len(primary_candidates) if font_id == "default" else 1
+    else:
+        custom = get_custom_font(font_id)
+        if custom is None:
+            return None, False
+        primary_candidates = [str(custom["path"])]
+        primary_direct_count = 1
 
     fallback_candidates: list[str] = []
     if env_font:
@@ -177,9 +430,7 @@ def resolve_font_path(text: str, font_id: str) -> tuple[str | None, bool]:
         if cmap is None:
             continue
         if all(code in cmap for code in need):
-            is_fallback = idx >= len(primary_candidates) or (
-                idx > 0 and path not in preset.candidates[:1] and font_id != "default"
-            )
+            is_fallback = idx >= primary_direct_count
             return path, is_fallback
     return None, False
 

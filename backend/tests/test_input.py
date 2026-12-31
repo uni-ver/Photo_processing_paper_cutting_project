@@ -63,17 +63,84 @@ def test_glyph_fonts_endpoint_and_fallback():
     res = client.get('/api/transform/fonts')
     assert res.status_code == 200
     fonts = res.json()
-    assert any(f['id'] == 'default' for f in fonts)
+    ids = {f['id'] for f in fonts}
+    for bundled_id in ('kaiti', 'maobi', 'xingkai', 'songti', 'default'):
+        assert bundled_id in ids, f'missing bundled OFL font: {bundled_id}'
+
+    # Bundled calligraphy fonts produce distinct glyph renders offline
+    renders = {}
+    for fid in ('kaiti', 'maobi', 'xingkai', 'songti', 'default'):
+        resp = client.post('/api/transform/glyph', json={'text': '福', 'font': fid})
+        assert resp.status_code == 200, f'{fid}: {resp.text}'
+        renders[fid] = decode_mask(resp.json()['layers'][0]['maskDataUrl'])
+        assert renders[fid].any()
+    assert not np.array_equal(renders['kaiti'], renders['maobi'])
+    assert not np.array_equal(renders['maobi'], renders['xingkai'])
+    assert not np.array_equal(renders['songti'], renders['default'])
 
     # Unsupported font preset returns 422
     bad = client.post('/api/transform/glyph', json={'text': '福', 'font': 'nonexistent'})
     assert bad.status_code == 422
 
-    # 囍 may be absent in STXINGKA.TTF; backend must gracefully fall back instead of failing.
+    # 囍 may be absent in ZhiMangXing subset; backend must gracefully fall back instead of failing.
     r = client.post('/api/transform/glyph', json={'text': '囍', 'font': 'xingkai'})
     assert r.status_code == 200, r.text
     mask = decode_mask(r.json()['layers'][0]['maskDataUrl'])
     assert mask.any() and not mask.all()
+
+
+def test_custom_font_upload_render_and_delete(tmp_path, monkeypatch):
+    import base64
+    from app.stages import glyph_art
+
+    monkeypatch.setattr(glyph_art, 'CUSTOM_FONTS_DIR', tmp_path / 'custom_fonts')
+    glyph_art._font_cmap.cache_clear()
+
+    # Invalid extension and corrupted payload must be rejected with 422
+    assert client.post('/api/transform/fonts/upload', json={
+        'filename': 'fake.txt',
+        'dataBase64': base64.b64encode(b'not a font').decode(),
+    }).status_code == 422
+    assert client.post('/api/transform/fonts/upload', json={
+        'filename': 'corrupt.ttf',
+        'dataBase64': base64.b64encode(b'0' * 128).decode(),
+    }).status_code == 422
+
+    # Upload a real bundled TTF as a custom font
+    src_font = glyph_art.BUNDLED_FONTS_DIR / 'MaShanZheng-Regular-subset.ttf'
+    b64 = base64.b64encode(src_font.read_bytes()).decode()
+    up = client.post('/api/transform/fonts/upload', json={
+        'filename': 'MyBrush.ttf',
+        'dataBase64': f'data:font/ttf;base64,{b64}',
+        'label': '我的手写体',
+    })
+    assert up.status_code == 200, up.text
+    uploaded = up.json()
+    assert uploaded['id'].startswith('custom_')
+    assert uploaded['label'] == '我的手写体'
+    assert uploaded['custom'] is True
+
+    # Listed in /api/transform/fonts
+    fonts = client.get('/api/transform/fonts').json()
+    assert any(f['id'] == uploaded['id'] and f['custom'] for f in fonts)
+
+    # Usable for glyph generation (both covered char and missing-char fallback)
+    r_ok = client.post('/api/transform/glyph', json={'text': '福', 'font': uploaded['id']})
+    assert r_ok.status_code == 200, r_ok.text
+    assert '我的手写体' in r_ok.json()['note']
+    m = decode_mask(r_ok.json()['layers'][0]['maskDataUrl'])
+    assert m.any() and not m.all()
+
+    r_fb = client.post('/api/transform/glyph', json={'text': '囍', 'font': uploaded['id']})
+    assert r_fb.status_code == 200, r_fb.text
+    assert '缺字回退' in r_fb.json()['note']
+
+    # Delete custom font and ensure built-in font cannot be deleted
+    assert client.delete('/api/transform/fonts/kaiti').status_code == 404
+    rm = client.delete(f"/api/transform/fonts/{uploaded['id']}")
+    assert rm.status_code == 200
+    assert rm.json()['deleted'] is True
+    assert not any(f['id'] == uploaded['id'] for f in client.get('/api/transform/fonts').json())
 
 
 def test_glyph_art_polarity_carving_frames_patterns_and_connectivity():

@@ -111,6 +111,20 @@ class GlyphTransformRequest(BaseModel):
     params: TransformParams = TransformParams()
 
 
+class GlyphFontUploadRequest(BaseModel):
+    filename: str
+    dataBase64: str
+    label: Optional[str] = None
+
+
+class GlyphFontOption(BaseModel):
+    id: str
+    label: str
+    hint: str
+    bundled: bool = False
+    custom: bool = False
+
+
 class TransformResponse(BaseModel):
     layers: list[LayerModel]
     stubbed: bool = False

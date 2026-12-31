@@ -10,8 +10,10 @@ from ..core.papercut.subject import segment
 from ..stages.transform_photo import photo_input
 
 from ..core.registry import call
-from ..stages.glyph_art import list_available_fonts
+from ..stages.glyph_art import delete_custom_font, list_available_fonts, save_custom_font
 from ..schemas import (
+    GlyphFontOption,
+    GlyphFontUploadRequest,
     GlyphTransformRequest,
     PhotoTransformRequest,
     TextTransformRequest,
@@ -21,9 +23,24 @@ from ..schemas import (
 router = APIRouter(tags=["transform"])
 
 
-@router.get("/fonts")
-def list_fonts() -> list[dict[str, str]]:
+@router.get("/fonts", response_model=list[GlyphFontOption])
+def list_fonts() -> list[dict]:
     return list_available_fonts()
+
+
+@router.post("/fonts/upload", response_model=GlyphFontOption)
+def upload_font(req: GlyphFontUploadRequest) -> dict:
+    try:
+        return save_custom_font(req.filename, req.dataBase64, req.label)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.delete("/fonts/{font_id}")
+def remove_font(font_id: str) -> dict:
+    if not delete_custom_font(font_id):
+        raise HTTPException(404, f"未找到可删除的自定义字体：{font_id}")
+    return {"deleted": True, "id": font_id}
 
 
 @router.post("/photo", response_model=TransformResponse)

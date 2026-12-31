@@ -31,8 +31,19 @@ import {
 } from '../types/project'
 
 const DEFAULT_GLYPH_FONTS: GlyphFontOption[] = [
-  { id: 'default', label: '思源黑体', hint: '现代醒目（默认）' },
+  { id: 'default', label: '思源黑体', hint: '内置开源 · 全字库兜底', bundled: true, custom: false },
 ]
+
+const MAX_FONT_UPLOAD_BYTES = 25 * 1024 * 1024
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(new Error('读取字体文件失败'))
+    reader.readAsDataURL(file)
+  })
+}
 
 const GLYPH_FRAME_OPTIONS: { value: GlyphFrame; label: string }[] = [
   { value: 'none', label: '无边框' },
@@ -156,8 +167,15 @@ export function InputStage() {
   const [compare, setCompare] = useState(false)
   const [glyphFonts, setGlyphFonts] = useState<GlyphFontOption[]>(DEFAULT_GLYPH_FONTS)
   const [glyphFontsUnavailable, setGlyphFontsUnavailable] = useState(false)
+  const [fontUploading, setFontUploading] = useState(false)
+  const [fontUploadError, setFontUploadError] = useState<string | null>(null)
+  const fontInputRef = useRef<HTMLInputElement>(null)
   const normalizedGlyph = glyph.trim()
   const activeGlyphFont = glyphFonts.some((f) => f.id === glyphFont) ? glyphFont : glyphFonts[0].id
+  const selectedGlyphFont = glyphFonts.find((f) => f.id === activeGlyphFont)
+  const bundledGlyphFonts = useMemo(() => glyphFonts.filter((f) => f.bundled && !f.custom), [glyphFonts])
+  const systemGlyphFonts = useMemo(() => glyphFonts.filter((f) => !f.bundled && !f.custom), [glyphFonts])
+  const customGlyphFonts = useMemo(() => glyphFonts.filter((f) => f.custom), [glyphFonts])
   useEffect(() => {
     let cancelled = false
     api
@@ -274,6 +292,50 @@ export function InputStage() {
       setError(String(err))
     } finally {
       setBusy(null)
+    }
+  }
+
+  const onFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setFontUploadError(null)
+    if (!/\.(ttf|otf|ttc)$/i.test(file.name)) {
+      setFontUploadError('仅支持 .ttf、.otf 或 .ttc 格式字体文件')
+      return
+    }
+    if (file.size > MAX_FONT_UPLOAD_BYTES) {
+      setFontUploadError('字体文件过大，请选择不超过 25 MB 的文件')
+      return
+    }
+    setFontUploading(true)
+    try {
+      const dataUrl = await readFileAsDataUrl(file)
+      const uploaded = await api.uploadGlyphFont(file.name, dataUrl)
+      setGlyphFonts((prev) => {
+        const rest = prev.filter((f) => f.id !== uploaded.id)
+        return [...rest, uploaded]
+      })
+      setGlyphFontsUnavailable(false)
+      setInputDraft({ glyphFont: uploaded.id })
+    } catch (err) {
+      setFontUploadError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setFontUploading(false)
+    }
+  }
+
+  const onDeleteCustomFont = async () => {
+    if (!selectedGlyphFont?.custom) return
+    setFontUploadError(null)
+    try {
+      await api.deleteGlyphFont(selectedGlyphFont.id)
+      const nextFonts = glyphFonts.filter((f) => f.id !== selectedGlyphFont.id)
+      const fallbackList = nextFonts.length ? nextFonts : DEFAULT_GLYPH_FONTS
+      setGlyphFonts(fallbackList)
+      setInputDraft({ glyphFont: fallbackList[0].id })
+    } catch (err) {
+      setFontUploadError(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -640,21 +702,89 @@ export function InputStage() {
           <div className="flex flex-col gap-3">
             {kind === 'glyph' ? (
               <>
-                <label className="block text-xs text-[#a3968a]">
-                  书法字体
-                  <select
-                    aria-label="书法字体"
-                    value={activeGlyphFont}
-                    onChange={(e) => setInputDraft({ glyphFont: e.target.value })}
-                    className="mt-1 w-full rounded border border-white/10 bg-[#14110f] p-1.5 text-sm text-[#f2e9dc]"
-                  >
-                    {glyphFonts.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label} · {f.hint}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="flex flex-col gap-1.5">
+                  <label className="block text-xs text-[#a3968a]">
+                    书法字体
+                    <select
+                      aria-label="书法字体"
+                      value={activeGlyphFont}
+                      onChange={(e) => {
+                        setFontUploadError(null)
+                        setInputDraft({ glyphFont: e.target.value })
+                      }}
+                      className="mt-1 w-full rounded border border-white/10 bg-[#14110f] p-1.5 text-sm text-[#f2e9dc]"
+                    >
+                      {bundledGlyphFonts.length > 0 && (
+                        <optgroup label="内置开源书法字体（跨平台离线可用）">
+                          {bundledGlyphFonts.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.label} · {f.hint}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {systemGlyphFonts.length > 0 && (
+                        <optgroup label="本机系统字体">
+                          {systemGlyphFonts.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.label} · {f.hint}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {customGlyphFonts.length > 0 && (
+                        <optgroup label="自定义上传字体">
+                          {customGlyphFonts.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.label} · {f.hint}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {bundledGlyphFonts.length === 0 &&
+                        systemGlyphFonts.length === 0 &&
+                        customGlyphFonts.length === 0 &&
+                        glyphFonts.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label} · {f.hint}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={fontUploading || !!busy}
+                      onClick={() => fontInputRef.current?.click()}
+                      className="flex-1 rounded border border-white/12 bg-white/5 px-2.5 py-1 text-[11px] text-[#e5d9cb] transition hover:border-white/25 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {fontUploading ? '正在校验字体…' : '+ 上传自定义字体 (.ttf / .otf)'}
+                    </button>
+                    {selectedGlyphFont?.custom && (
+                      <button
+                        type="button"
+                        disabled={fontUploading || !!busy}
+                        onClick={onDeleteCustomFont}
+                        title={`删除自定义字体「${selectedGlyphFont.label}」`}
+                        className="rounded border border-rose-400/25 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+                      >
+                        删除
+                      </button>
+                    )}
+                    <input
+                      ref={fontInputRef}
+                      type="file"
+                      accept=".ttf,.otf,.ttc"
+                      onChange={onFontUpload}
+                      className="sr-only"
+                    />
+                  </div>
+                  {fontUploadError && (
+                    <p role="alert" className="rounded border border-rose-400/25 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-200">
+                      {fontUploadError}
+                    </p>
+                  )}
+                </div>
                 {glyphFontsUnavailable && (
                   <p className="rounded border border-amber-400/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-200">
                     未检测到字体列表接口（/api/transform/fonts），请重启后端服务以加载书法字体与新工艺。

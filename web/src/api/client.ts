@@ -62,6 +62,12 @@ export const api = {
   transformPhoto: (imageDataUrl: string, params: TransformParams, signal?: AbortSignal) =>
     post<TransformResponse>('/api/transform/photo', { imageDataUrl, params }, signal),
   listGlyphFonts: () => request<GlyphFontOption[]>('/api/transform/fonts'),
+  uploadGlyphFont: (filename: string, dataBase64: string, label?: string) =>
+    post<GlyphFontOption>('/api/transform/fonts/upload', { filename, dataBase64, label }),
+  deleteGlyphFont: (fontId: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/transform/fonts/${encodeURIComponent(fontId)}`, {
+      method: 'DELETE',
+    }),
   transformGlyph: (text: string, font: string, params: TransformParams, signal?: AbortSignal) =>
     post<TransformResponse>('/api/transform/glyph', { text, font, params }, signal),
 

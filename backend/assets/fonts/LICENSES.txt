@@ -1,0 +1,28 @@
+Bundled Open-Source Fonts (SIL Open Font License 1.1)
+=====================================================
+
+All bundled fonts in this directory are licensed under the SIL Open Font License,
+Version 1.1 (full license text in OFL.txt in this directory).
+
+1. NotoSansSC.ttf
+   Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+
+2. WenKai-Medium-subset.ttf (subsetted via fontTools from WenKai Medium)
+   Based on:
+   Copyright 2021-2026 LXGW (https://github.com/lxgw/LxgwWenKai)
+   Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee)
+   Renamed in font metadata to "WenKaiPaperCut" to comply with Reserved Font Name terms.
+
+3. MaShanZheng-Regular-subset.ttf (subsetted via fontTools)
+   Copyright 2018 The Ma Shan Zheng Project Authors (https://github.com/googlefonts/mashanzheng)
+
+4. ZhiMangXing-Regular-subset.ttf (subsetted via fontTools)
+   Copyright 2018 The Zhi Mang Xing Project Authors (https://github.com/googlefonts/zhimangxing)
+
+5. ZCOOLXiaoWei-Regular-subset.ttf (subsetted via fontTools)
+   Copyright 2018 The ZCOOL XiaoWei Project Authors (https://github.com/googlefonts/zcool-xiaowei/)
+
+Reproducibility:
+Subsetted fonts retain GB2312 Level-1 common Simplified Chinese characters (3,755),
+ASCII printable characters, common CJK punctuation, and festive paper-cutting/naming
+characters (including 囍). Generated via `backend/scripts/subset_fonts.py`.
