@@ -73,7 +73,6 @@ function PaperPreview({ result }: { result: TransformResponse }) {
 
 const KINDS: { id: SourceKind | StudioMode; label: string; hint: string }[] = [
   { id: 'photo', label: '照片', hint: '上传人像 / 动物 / 建筑等照片' },
-  { id: 'text', label: '文字描述', hint: '一句话描述想要的图案' },
   { id: 'glyph', label: '汉字', hint: '姓名 / 福字 / 祝福语' },
   { id: 'studio', label: '吉字工坊', hint: '福 / 囍 / 寿 / 喜 / 春' },
   { id: 'gallery', label: '花样簿', hint: '主图 / 配饰 / 边框' },
@@ -142,7 +141,6 @@ export function InputStage() {
     kind,
     imageUrl,
     imageName,
-    prompt,
     glyph,
     glyphFont,
     scratchShape,
@@ -255,7 +253,6 @@ export function InputStage() {
       setInputDraft({ kind: id })
     }
   }
-  const setPrompt = (prompt: string) => setInputDraft({ prompt })
   const setGlyph = (glyph: string) => setInputDraft({ glyph })
 
   const setParam = <K extends keyof TransformParams>(key: K, value: TransformParams[K]) =>
@@ -381,13 +378,11 @@ export function InputStage() {
     if (!res) return
     setError(null)
     try {
-      const sourceValue = kind === 'photo' ? imageUrl : kind === 'text' ? prompt : glyph
+      const sourceValue = kind === 'photo' ? imageUrl : glyph
       const autoName =
         kind === 'photo'
           ? (imageName ? imageName.replace(/\.[^.]+$/, '') : '') || '照片剪纸'
-          : kind === 'glyph'
-            ? `汉字·${normalizedGlyph || '福'}`
-            : prompt.trim().slice(0, 12) || '文字剪纸'
+          : `汉字·${normalizedGlyph || '福'}`
       const payload = {
         name: autoName,
         source: { kind, value: sourceValue },
@@ -410,7 +405,7 @@ export function InputStage() {
 
   const tabs = (
     <div className="@container">
-      <div className="grid grid-cols-3 gap-2 @min-[540px]:grid-cols-6 @min-[900px]:flex">
+      <div className="grid grid-cols-3 gap-2 @min-[540px]:grid-cols-5 @min-[900px]:flex">
         {KINDS.map(k => (
           <button
             key={k.id}
@@ -518,18 +513,6 @@ export function InputStage() {
                   <span className="text-xs text-[#a3968a]">选择照片后自动预览剪纸效果</span>
                 </div>
               )}
-            </div>
-          )}
-
-          {kind === 'text' && (
-            <div className="space-y-2">
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="例如：一只戴斗笠的熊猫，背景是祥云与松枝"
-                className="h-40 w-full resize-none rounded border border-white/10 bg-[#14110f] p-3 text-sm text-[#f2e9dc] outline-none focus:border-[#c8102e]"
-              />
-              <p className="text-xs text-[#a3968a]">自然语言生成阶段尚未实现（占位），请先使用「照片」「汉字」或「从零开始」。</p>
             </div>
           )}
 
@@ -887,17 +870,15 @@ export function InputStage() {
                         format={(v) => v.toFixed(2)}
                       />
                     )}
-                    {kind !== 'text' && (
-                      <Slider
-                        label="线条粗细"
-                        value={params.lineWidth}
-                        min={0.1}
-                        max={5}
-                        step={0.1}
-                        onChange={(v) => setParam('lineWidth', v)}
-                        format={(v) => `${v.toFixed(1)}×`}
-                      />
-                    )}
+                    <Slider
+                      label="线条粗细"
+                      value={params.lineWidth}
+                      min={0.1}
+                      max={5}
+                      step={0.1}
+                      onChange={(v) => setParam('lineWidth', v)}
+                      format={(v) => `${v.toFixed(1)}×`}
+                    />
                   </>
                 )}
                 {kind === 'photo' && params.mode === 'silhouette' && <>

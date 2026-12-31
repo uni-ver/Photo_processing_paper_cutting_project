@@ -1071,15 +1071,11 @@ export function WorkbenchStage({
                   </dd>
                   <dt className="text-[#a3968a]">孤岛</dt>
                   <dd>{project.report.islands.length}</dd>
-                  <dt className="text-[#a3968a]">最小线宽</dt>
-                  <dd>{project.report.minWidthPx > 0 ? `${project.report.minWidthPx.toFixed(1)} px` : '尚未估计'}</dd>
-                  <dt className="text-[#a3968a]">可剪性评分</dt>
-                  <dd>{project.report.score > 0 ? project.report.score.toFixed(0) : '尚未评分'}</dd>
                 </dl>
                 {project.report.riskMapDataUrl && (
                   <img src={project.report.riskMapDataUrl} alt="孤岛与细部风险图" className="w-full rounded bg-white/10" />
                 )}
-                {project.report.note && <p className="text-[11px] leading-relaxed text-[#7a6f66]">{project.report.note}</p>}
+                <p className="text-[11px] leading-relaxed text-[#7a6f66]">粉色标出孤岛，橙色标出可能过细的部位。风险图仅供参考，实际强度取决于纸张和裁剪方式。</p>
               </>
             ) : (
               <p className="text-xs text-[#7a6f66]">尚未分析</p>

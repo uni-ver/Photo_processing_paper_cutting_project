@@ -61,8 +61,6 @@ export const api = {
     post<{ overlay: string, empty: boolean }>('/api/transform/photo/subject', { imageDataUrl, params }, signal),
   transformPhoto: (imageDataUrl: string, params: TransformParams, signal?: AbortSignal) =>
     post<TransformResponse>('/api/transform/photo', { imageDataUrl, params }, signal),
-  transformText: (prompt: string, params: TransformParams) =>
-    post<TransformResponse>('/api/transform/text', { prompt, params }),
   listGlyphFonts: () => request<GlyphFontOption[]>('/api/transform/fonts'),
   transformGlyph: (text: string, font: string, params: TransformParams, signal?: AbortSignal) =>
     post<TransformResponse>('/api/transform/glyph', { text, font, params }, signal),

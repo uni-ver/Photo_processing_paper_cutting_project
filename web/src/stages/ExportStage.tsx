@@ -314,9 +314,6 @@ export function ExportStage() {
               下载工程 JSON
               <span className="block text-[11px] text-[#a3968a]">含图层、参数与操作日志</span>
             </button>
-            <div className="rounded border border-dashed border-white/10 p-2 text-[11px] text-[#7a6f66]">
-              仍待实现：GIF / WebM 循环动画导出、A4 排版 PDF、DXF、切割路径
-            </div>
           </div>
         </Panel>
 

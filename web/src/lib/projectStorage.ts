@@ -33,7 +33,7 @@ export interface ProjectSession {
   savedAt: number
 }
 
-const SOURCE_KINDS: SourceKind[] = ['photo', 'text', 'glyph', 'scratch']
+const SOURCE_KINDS: SourceKind[] = ['photo', 'glyph', 'scratch']
 const SHAPE_IDS: PaperShapeId[] = ['circle', 'fan', 'square', 'diamond', 'octagon', 'plum', 'lantern', 'oval']
 const SESSION_STEPS: SessionStep[] = ['input', 'showcase', 'export']
 
@@ -116,7 +116,6 @@ function normalizeInputDraft(raw: unknown): InputDraft {
     kind: SOURCE_KINDS.includes(raw.kind as SourceKind) ? (raw.kind as SourceKind) : base.kind,
     imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl : base.imageUrl,
     imageName: typeof raw.imageName === 'string' ? raw.imageName : base.imageName,
-    prompt: typeof raw.prompt === 'string' ? raw.prompt : base.prompt,
     glyph: typeof raw.glyph === 'string' ? raw.glyph : base.glyph,
     glyphFont: typeof raw.glyphFont === 'string' && raw.glyphFont ? raw.glyphFont : base.glyphFont,
     scratchShape: SHAPE_IDS.includes(raw.scratchShape as PaperShapeId)

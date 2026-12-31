@@ -349,32 +349,7 @@ export default function App() {
             )}
           </div>
 
-          {health ? (
-            <details className="relative">
-              <summary className="cursor-pointer list-none rounded-full border border-[#ffe0c0]/14 bg-[#fff4e4]/[0.05] px-3 py-1 text-[11.5px] text-[#e6d3bd]/85 transition hover:border-[#f5b95b]/35 hover:text-[#fff2e2]">
-                后端 {health.implemented}/{health.total} 已实现
-              </summary>
-              <ul className="absolute right-0 z-40 mt-2 w-96 rounded-2xl border border-[#ffe0c0]/18 bg-[#18120f]/95 p-3 shadow-[0_18px_46px_rgba(0,0,0,0.65)] backdrop-blur-xl">
-                {health.stages.map((s) => (
-                  <li
-                    key={s.name}
-                    className="flex items-start justify-between gap-2 border-b border-[#ffe0c0]/8 py-1.5 last:border-b-0"
-                  >
-                    <span>
-                      <code className="text-[#ffebd0]">{s.name}</code>
-                      <span className="block text-[11px] text-[#b9a58f]">{s.description}</span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-[11px] text-[#d6c2ac]">{s.owner}</span>
-                      <span className={s.implemented ? 'text-emerald-300' : 'text-[#f5b95b]'}>
-                        {s.implemented ? '已实现' : '待实现'}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : (
+          {!health && (
             <span className="rounded-full border border-[#f5b95b]/30 bg-[#f5b95b]/12 px-3 py-1 text-[11.5px] text-[#ffe0a3]">
               后端未连接
             </span>

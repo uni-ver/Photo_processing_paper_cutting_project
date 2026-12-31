@@ -9,7 +9,7 @@ import type { PaperShapeId } from '../canvas/paperShapes'
 export const CANVAS_SIZE = 1024
 export const DEFAULT_PAPER_COLOR = '#c8102e'
 
-export type SourceKind = 'photo' | 'text' | 'glyph' | 'scratch'
+export type SourceKind = 'photo' | 'glyph' | 'scratch'
 
 export interface GlyphFontOption {
   id: string
@@ -26,7 +26,6 @@ export interface InputDraft {
   kind: SourceKind
   imageUrl: string
   imageName: string
-  prompt: string
   glyph: string
   glyphFont: string
   scratchShape: PaperShapeId
@@ -42,7 +41,6 @@ export function createInputDraft(): InputDraft {
     kind: 'photo',
     imageUrl: '',
     imageName: '',
-    prompt: '',
     glyph: '福',
     glyphFont: 'kaiti',
     scratchShape: 'circle',
@@ -184,7 +182,7 @@ export interface Project {
     name: string
     createdAt: number
     updatedAt?: number
-    source: { kind: SourceKind | 'design'; value: string }
+    source: { kind: SourceKind | 'design' | 'text'; value: string } // 兼容旧工程的文字描述来源
   }
   canvas: { width: number; height: number; pxPerMm: number }
   fold: FoldState

@@ -19,7 +19,7 @@ import {
   type SwingTarget,
 } from '../types/project'
 
-const SOURCE_KINDS: SourceKind[] = ['photo', 'text', 'glyph', 'scratch']
+const SOURCE_KINDS: SourceKind[] = ['photo', 'glyph', 'scratch']
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -165,7 +165,7 @@ export function normalizeProject(raw: unknown, options: NormalizeProjectOptions 
   const base = createEmptyProject()
   const metaRaw = isRecord(raw.meta) ? raw.meta : {}
   const sourceRaw = isRecord(metaRaw.source) ? metaRaw.source : {}
-  const sourceKind = sourceRaw.kind === 'design' ? 'design' : SOURCE_KINDS.includes(sourceRaw.kind as SourceKind)
+  const sourceKind = sourceRaw.kind === 'design' || sourceRaw.kind === 'text' ? sourceRaw.kind : SOURCE_KINDS.includes(sourceRaw.kind as SourceKind)
     ? (sourceRaw.kind as SourceKind)
     : base.meta.source.kind
   const canvasRaw = isRecord(raw.canvas) ? raw.canvas : {}

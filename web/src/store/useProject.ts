@@ -29,7 +29,7 @@ import {
 export type StepId = 'input' | 'showcase' | 'export'
 
 export const STEPS: { id: StepId; label: string; hint: string }[] = [
-  { id: 'input', label: '① 输入', hint: '照片 / 文字描述 / 汉字 / 从零开始' },
+  { id: 'input', label: '① 输入', hint: '照片 / 汉字 / 吉字工坊 / 花样簿 / 从零开始' },
   {
     id: 'showcase',
     label: '② 展示 · 桌面剪纸',
@@ -460,9 +460,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     hasLocalMutation = true
     const source = project.meta.source
     const draft = createInputDraft()
-    if (source.kind !== 'design') draft.kind = source.kind
+    if (source.kind !== 'design' && source.kind !== 'text') draft.kind = source.kind
     if (source.kind === 'photo') draft.imageUrl = source.value
-    else if (source.kind === 'text') draft.prompt = source.value
     else if (source.kind === 'glyph' && source.value) draft.glyph = source.value
 
     set((s) => {
